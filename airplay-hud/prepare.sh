@@ -17,6 +17,7 @@ assets="$receiver/app/src/main/assets/ace-hud"
 mkdir -p "$assets"
 cp "$project"/web/* "$assets/"
 cp "$project/../src/styles/hud.css" "$assets/"
+"$project/../node_modules/.bin/esbuild" "$project/scene.ts" --bundle --target=chrome80 --outfile="$assets/game-scene.js"
 downloads="$(mktemp -d)"
 trap 'rm -rf "$downloads"' EXIT
 fetch() {

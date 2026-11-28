@@ -23,6 +23,7 @@ private val files = mapOf(
     "index.html" to "text/html",
     "hud.css" to "text/css",
     "airplay.css" to "text/css",
+    "game-scene.js" to "application/javascript",
     "read-hud.js" to "application/javascript",
     "tesseract.min.js" to "application/javascript",
     "worker.min.js" to "application/javascript",

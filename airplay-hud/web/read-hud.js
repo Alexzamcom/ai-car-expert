@@ -9,11 +9,13 @@ let candidate = null;
 let confirmedAt = 0;
 
 function render(cue) {
-  field('waiting').hidden = !!cue;
+  window.dispatchEvent(new CustomEvent('ace-hud-direction', { detail: cue?.direction ?? null }));
   field('maneuver').hidden = !cue;
   field('trip').hidden = !cue?.trip;
   if (!cue) return;
   field('arrow').classList.toggle('left', cue.direction === 'left');
+  field('arrow-path').setAttribute('d', cue.direction === 'straight'
+    ? 'M12 20V4m-5 5 5-5 5 5' : 'M5 20v-6a5 5 0 0 1 5-5h10m-5-5 5 5-5 5');
   field('distance').textContent = formatDistance(cue.distance);
   field('street').textContent = cue.street;
   field('arrival').textContent = cue.trip?.arrival ?? '';
@@ -43,6 +45,16 @@ function detectDirection() {
   }
   if (points.length < 85 || points.length > 850) return null;
   const span = Math.max(...points.map(p => p[0])) - Math.min(...points.map(p => p[0]));
+  const minY = Math.min(...points.map(p => p[1]));
+  const maxY = Math.max(...points.map(p => p[1]));
+  if (span >= 16 && span <= 28 && maxY - minY >= 25) {
+    const low = points.filter(p => p[1] >= minY + (maxY - minY) * .6);
+    const head = points.filter(p => p[1] < minY + (maxY - minY) * .5);
+    const spread = (p) => Math.max(...p.map(q => q[0])) - Math.min(...p.map(q => q[0]));
+    const center = (p) => p.reduce((sum, q) => sum + q[0], 0) / p.length;
+    if (low.length >= 32 && spread(low) <= 8 && spread(head) >= 16 &&
+        Math.abs(center(head) - center(low)) <= 3) return 'straight';
+  }
   if (span < 26 || span > 53) return null;
   for (const [direction, flip] of [['right', 1], ['left', -1]]) {
     const normalized = points.map(([x, y]) => [flip * x, y]);

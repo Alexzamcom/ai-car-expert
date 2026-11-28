@@ -32,12 +32,17 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
             "platforms;android-36" "build-tools;35.0.0" "ndk;27.0.12077973" "cmake;3.22.1"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
       - name: Apply HUD changes
         run: bash airplay-hud/prepare.sh receiver
       - name: Archive corresponding receiver source
         run: |
           tar --exclude=.git --exclude=.gradle --exclude=.cxx --exclude=.kotlin --exclude=build \
-            -czf "$RUNNER_TEMP/AI-Car-Expert-AirPlay-HUD-source.tar.gz" receiver airplay-hud
+            -czf "$RUNNER_TEMP/AI-Car-Expert-AirPlay-HUD-source.tar.gz" receiver airplay-hud src/lib/gameHudPaint.ts src/lib/car3d/{mesh,ev,shaders}.ts src/styles/hud.css package.json package-lock.json
       - name: Build without a signing key
         working-directory: receiver
         run: |
