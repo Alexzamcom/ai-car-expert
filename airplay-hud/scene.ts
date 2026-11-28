@@ -15,12 +15,15 @@ function scene(width: number, height: number) {
     const depth = 1 / (1 + station / 26);
     return { x: width * .5, y: height * (.30 + .52 * depth), scale: depth };
   };
-  const angle = direction === 'left' ? -Math.PI / 2 : direction === 'right' ? Math.PI / 2 : 0;
+  const side = direction === 'left' ? -1 : direction === 'right' ? 1 : 0;
+  const half = Math.min(width * .32, height * .46);
   return {
     road: Array.from({ length: 29 }, (_, i) => point(105 * i / 28)),
-    chevrons: direction === null ? [] : [26, 36, 47, 59].map((station, i) => ({
-      point: point(station), angle, opacity: 1 - i * .17,
-    })),
+    chevrons: direction === null ? [] : [26, 36, 47, 59].map((station, i) => {
+      const marker = point(station);
+      marker.x += side * half * marker.scale * i * .23;
+      return { point: marker, angle: side * Math.PI / 3, opacity: 1 - i * .17 };
+    }),
   };
 }
 
@@ -43,11 +46,11 @@ function prepareCar(g: WebGLRenderingContext) {
   g.uniform3f(uniform('uBody'), 1, 1, 1);
   g.uniform1f(uniform('uNight'), 0);
   g.enable(g.DEPTH_TEST);
-  const pitch = 64 * Math.PI / 180;
-  const rise = Math.cos(pitch);
-  const run = Math.sin(pitch);
-  g.uniform3f(uniform('uView'), 0, -run, rise);
   return (width: number, height: number) => {
+    const pitch = (width > height ? 62 : 64) * Math.PI / 180;
+    const rise = Math.cos(pitch);
+    const run = Math.sin(pitch);
+    g.uniform3f(uniform('uView'), 0, -run, rise);
     const unit = Math.min(width, height * 1.95) * .075 / mesh.width;
     const sx = 2 * unit / width;
     const sy = 2 * unit / height;
