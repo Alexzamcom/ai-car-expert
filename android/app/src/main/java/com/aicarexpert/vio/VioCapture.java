@@ -10,7 +10,6 @@ import android.opengl.GLES11Ext;
 import android.opengl.GLES20;
 import android.os.BatteryManager;
 import android.os.Handler;
-import android.os.HandlerThread;
 import android.os.PowerManager;
 import android.os.SystemClock;
 import com.getcapacitor.JSObject;
@@ -21,7 +20,6 @@ import org.json.JSONObject;
 
 /** Runs the prototype estimator without drawing a preview or copying camera images. */
 final class VioCapture {
-    private final HandlerThread worker = new HandlerThread("ace-vio");
     private final Handler handler;
     private final Context context;
     private final Consumer<JSObject> sink;
@@ -40,21 +38,25 @@ final class VioCapture {
     private int frames;
     private double fps;
 
-    VioCapture(Context context, Consumer<JSObject> sink, Consumer<String> failure) {
+    VioCapture(Context context, Handler handler, Consumer<JSObject> sink, Consumer<String> failure) {
         this.context = context;
         this.sink = sink;
         this.failure = failure;
         telemetry = new Telemetry(context);
         power = context.getSystemService(PowerManager.class);
         battery = context.getSystemService(BatteryManager.class);
-        worker.start();
-        handler = new Handler(worker.getLooper());
+        this.handler = handler;
     }
 
     void start() {
         handler.post(() -> {
             if (closing) return;
             try {
+                String restriction = powerRestriction();
+                if (restriction != null) {
+                    fail(restriction);
+                    return;
+                }
                 createSurface();
                 session = new Session(context);
                 ArCoreTracking.configure(session, true);
@@ -99,15 +101,9 @@ final class VioCapture {
             long now = SystemClock.elapsedRealtime();
             if (now - lastPowerCheck >= 1000) {
                 lastPowerCheck = now;
-                var metrics = telemetry.read(fps);
-                int capacity = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
-                if (power.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_SEVERE
-                        || metrics.batteryC() != null && metrics.batteryC() >= 43) {
-                    fail("thermal");
-                    return;
-                }
-                if (power.isPowerSaveMode() || capacity > 0 && capacity <= 15) {
-                    fail("battery");
+                String restriction = powerRestriction();
+                if (restriction != null) {
+                    fail(restriction);
                     return;
                 }
             }
@@ -137,6 +133,15 @@ final class VioCapture {
         } catch (Exception e) {
             fail("arcore_" + e.getClass().getSimpleName());
         }
+    }
+
+    private String powerRestriction() {
+        var metrics = telemetry.read(fps);
+        if (power.getCurrentThermalStatus() >= PowerManager.THERMAL_STATUS_SEVERE
+                || metrics.batteryC() != null && metrics.batteryC() >= 43) return "thermal";
+        int capacity = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+        if (power.isPowerSaveMode() || capacity >= 0 && capacity <= 15) return "battery";
+        return null;
     }
 
     private void emit(Odometry.Sample sample, Odometry.Pose pose, Telemetry.Metrics metrics, long now) {
@@ -194,7 +199,6 @@ final class VioCapture {
                     if (gl != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(display, gl);
                     // EGL_DEFAULT_DISPLAY is shared with the navigation WebView.
                 }
-                worker.quitSafely();
             }
         });
     }

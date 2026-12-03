@@ -2,6 +2,8 @@ package com.aicarexpert.vio;
 
 import android.Manifest;
 import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -15,6 +17,8 @@ import com.google.ar.core.ArCoreApk;
 @CapacitorPlugin(name = "VisualOdometry", permissions = @Permission(alias = "camera", strings = Manifest.permission.CAMERA))
 public final class VisualOdometry extends Plugin {
     private VioCapture capture;
+    private HandlerThread worker;
+    private Handler workerHandler;
     private String active;
     private boolean foreground;
     private boolean installRequested;
@@ -70,8 +74,13 @@ public final class VisualOdometry extends Plugin {
                 call.reject("busy");
                 return;
             }
+            if (worker == null) {
+                worker = new HandlerThread("ace-vio");
+                worker.start();
+                workerHandler = new Handler(worker.getLooper());
+            }
             active = id;
-            capture = new VioCapture(getActivity(), data -> getActivity().runOnUiThread(() -> {
+            capture = new VioCapture(getActivity(), workerHandler, data -> getActivity().runOnUiThread(() -> {
                 if (!id.equals(active)) return;
                 data.put("id", id);
                 notifyListeners("sample", data);
@@ -98,7 +107,10 @@ public final class VisualOdometry extends Plugin {
         interrupt("background");
     }
 
-    @Override protected void handleOnDestroy() { close(); }
+    @Override protected void handleOnDestroy() {
+        close();
+        if (worker != null) worker.quitSafely();
+    }
 
     private void interrupt(String reason) {
         if (active == null) return;
