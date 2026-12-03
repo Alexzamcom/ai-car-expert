@@ -1,3 +1,4 @@
+import { finishVioTrip, startVioTrip, vioSession } from './vio';
 import { positionMode, recoveryNearManual } from './routePlanner';
 import { initializeOfflineMaps, offlineRegions, regionAt, searchOfflineAddresses } from './offlineMaps';
 import { clearMapLocation, recordMapLocation } from './geo/mapLocation';
@@ -365,6 +366,11 @@ export function handleFix(fix: RawFix, now = Date.now(), source: FixSource = 'hi
   }
   headingState = updateHeading(headingState, fix);
   const heading = native ? native.heading : headingState.heading;
+  if (native?.trust === 'confirmed' && native.speedSource === 'gnss' && fix.accuracy <= 25) {
+    vioSession.observeStop(fix.timestamp, native.speed);
+  } else if (native) {
+    vioSession.observeStop(fix.timestamp, null);
+  }
   acceptedFix = { ...fix, at: now };
   const speedKmh = fix.speed != null && fix.speed >= 0 ? fix.speed * 3.6 : null;
   const quality = classifyAccuracy(fix.accuracy);
@@ -927,6 +933,7 @@ export function startGuidance() {
   // «Поехали» — чистый полноэкранный режим (настройка). Перестроение и остановки его не переключают.
   if (settingsStore.get().minimalGuidance) setMinimal(true);
   guidanceStarts += 1;
+  if (s.status !== 'guiding') startVioTrip();
   offRouteCount = 0;
   if (acceptedFix && geoStore.get().held == null) onPosition(acceptedFix, Date.now(), nativeFusion.state?.trust === 'confirmed' ? nativeFusion.state : undefined);
   const current = navStore.get();
@@ -946,6 +953,7 @@ let guidanceStarts = 0;
 export const guidanceStartCount = () => guidanceStarts;
 
 export function stopNavigation() {
+  finishVioTrip();
   if (driveUiStore.get().minimal) setMinimal(false);
   routeAbort?.abort();
   routeCache = null;
@@ -1047,6 +1055,7 @@ function onPosition(pos: RawFix, now: number, native?: PositionEstimate) {
   if (guiding && finish && s.dest && accuracy <= 25 &&
     now - pos.timestamp <= 10_000 && p.remainingM <= 30 &&
     haversine(pos, finish) + accuracy <= 40 && haversine(pos, s.dest) + accuracy <= 65) {
+    finishVioTrip();
     navStore.set({ ...s, status: 'arrived', progress: { ...p, remainingM: 0, toStepM: 0 } });
     if (driveUiStore.get().minimal) setMinimal(false);
     say(t('arrived'));

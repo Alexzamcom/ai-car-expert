@@ -1,3 +1,4 @@
+import { VioSettings } from './VioDiagnostics';
 import { mapCameraStore } from '../lib/diag';
 import { androidLocationDiagnostics, locationDiagnosticsJson, recordLocationStatus } from '../lib/geo/locationDiagnostics';
 import { locateOnAndroid } from '../lib/nav';
@@ -120,6 +121,7 @@ export function Settings() {
       </form>
 
       {androidDriving && <OfflineMapsSettings />}
+      <VioSettings />
       <CarOnMapSettings />
       <MyPlacesCard />
       <HudSettingsCard />

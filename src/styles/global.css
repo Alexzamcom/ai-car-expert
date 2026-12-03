@@ -1739,3 +1739,30 @@ input[type='range']::-webkit-slider-thumb { -webkit-appearance: none; width: 36p
 .route-planner-position summary { cursor: pointer; }
 .route-planner-position .route-planner-status { margin-top: 0.35rem; }
 .route-planner-fields .route-planner-field { justify-content: start; }
+
+.vio-settings label, .vio-feedback label {
+  display: grid;
+  gap: .35rem;
+  margin: .6rem 0;
+}
+
+.vio-settings input, .vio-settings select, .vio-feedback input, .vio-feedback textarea {
+  max-width: 100%;
+  font: inherit;
+}
+
+.vio-feedback {
+  position: fixed;
+  inset-inline: 1rem;
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  z-index: 80;
+  max-width: 30rem;
+  max-height: calc(100dvh - 2rem);
+  margin-inline: auto;
+  padding: 1rem;
+  overflow: auto;
+  border-radius: 1rem;
+  background: var(--panel);
+  color: var(--text);
+  box-shadow: 0 4px 30px var(--shadow);
+}

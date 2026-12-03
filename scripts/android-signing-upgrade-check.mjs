@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { _android as android } from 'playwright';
 
 const [baseline, update] = process.argv.slice(2);
@@ -8,6 +9,31 @@ const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 
 assert.match(adb('get-serialno'), /^emulator-\d+$/, 'This test clears the app on a disposable emulator only');
 const app = 'com.aicarexpert.app';
 const activity = app + '/.MainActivity';
+const sdk = Number(adb('shell', 'getprop', 'ro.build.version.sdk'));
+const provider = adb('shell', 'dumpsys', 'webviewupdate').split('\n').find((line) => line.includes('Current WebView package'));
+const webViewVersion = Number(provider?.match(/, (\d+)\./)?.[1]);
+if (sdk === 29 && webViewVersion > 0 && webViewVersion < 80) {
+  // The stock Android 10 emulator can ship WebView 74, which predates the
+  // JavaScript capabilities already required by the offline map application.
+  try {
+    assert.match(adb('install', '--no-streaming', '-g', baseline), /^Success\s*$/m);
+    adb('shell', 'am', 'start', '-W', '-n', activity);
+    assert(adb('shell', 'pidof', app), 'Baseline activity did not stay running');
+    const marker = 'files/vio-upgrade-marker';
+    adb('shell', 'run-as', app, 'mkdir', '-p', 'files');
+    adb('shell', 'run-as', app, 'touch', marker);
+    adb('shell', 'am', 'force-stop', app);
+    assert.match(adb('install', '--no-streaming', '-r', update), /^Success\s*$/m);
+    adb('shell', 'am', 'start', '-W', '-n', activity);
+    assert(adb('shell', 'pidof', app), 'Updated activity did not stay running');
+    assert.equal(adb('shell', 'run-as', app, 'ls', marker), marker);
+    console.log(`Android 10 install, activity launch and app data preservation passed. WebView ${webViewVersion} is too old for the app's WebView checks.`);
+  } finally {
+    adb('uninstall', app);
+  }
+  process.exit(0);
+}
+
 let [device] = await android.devices();
 assert(device);
 const open = async () => {
@@ -51,6 +77,18 @@ try {
     db.close();
     return items;
   });
+  // WebView commits localStorage asynchronously. Confirm the fixture reached
+  // the on-disk store before force-stopping the app for the package update.
+  const hasFixtureOnDisk = () => spawnSync('adb', ['shell',
+    `run-as ${app} sh -c 'find app_webview -path "*Local Storage/leveldb/*" -type f -exec grep -a -l -F upgrade-home {} +'`,
+  ], { encoding: 'utf8', timeout: 5000 }).stdout?.includes('leveldb/');
+  const deadline = Date.now() + 30_000;
+  let flushed = hasFixtureOnDisk();
+  while (!flushed && Date.now() < deadline) {
+    await sleep(500);
+    flushed = hasFixtureOnDisk();
+  }
+  assert(flushed, 'The WebView did not flush the saved-place fixture before the upgrade');
   await device.close();
   adb('shell', 'am', 'force-stop', app);
   assert.match(adb('install', '--no-streaming', '-r', update), /^Success\s*$/m);
@@ -81,6 +119,32 @@ try {
   }
   assert.equal(restored.region?.id, 'upgrade');
   assert.deepEqual(restored.bytes, [1, 3, 9]);
+  if (process.env.CHECK_VIO === '1') {
+    assert.equal(await page.evaluate(() => window.Capacitor.isPluginAvailable('VisualOdometry')), true);
+    assert.doesNotMatch(adb('shell', 'dumpsys', 'media.camera'), /Camera ID:.*Client: com\.aicarexpert\.app/);
+    await page.waitForFunction(() => new Promise((resolve) => {
+      const request = indexedDB.open('ace-vio', 1);
+      request.onupgradeneeded = () => request.transaction.abort();
+      request.onerror = () => resolve(false);
+      request.onsuccess = () => {
+        request.result.close();
+        resolve(true);
+      };
+    }));
+    const scenario = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('ace-vio', 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const stores = [...db.objectStoreNames];
+      db.close();
+      return { stores, enabled: JSON.parse(localStorage.getItem('ace:vio-settings-v1') ?? '{}').enabled ?? false };
+    });
+    assert.deepEqual(scenario.stores, ['profiles', 'samples', 'trips']);
+    assert.equal(scenario.enabled, false, 'VIO must require opt-in');
+    console.log('VIO bridge and local storage initialized with camera capture disabled by default.');
+  }
   console.log('Baseline → update, same test signer: adb install -r preserved offline store, places and preferences.');
 } finally {
   await device.close();

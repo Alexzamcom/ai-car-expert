@@ -1,6 +1,7 @@
 plugins { id 'com.android.application' version '8.7.2' }
 
 android {
+    sourceSets.main.java.srcDir "../../vio-shared/src/main/java"
     namespace 'com.aicarexpert.vio'
     compileSdk 35
     defaultConfig {

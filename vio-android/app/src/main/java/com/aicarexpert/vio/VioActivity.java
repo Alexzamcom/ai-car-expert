@@ -21,9 +21,6 @@ import android.widget.TextView;
 import android.widget.Toast;
 import com.google.ar.core.ArCoreApk;
 import com.google.ar.core.Camera;
-import com.google.ar.core.CameraConfig;
-import com.google.ar.core.CameraConfigFilter;
-import com.google.ar.core.Config;
 import com.google.ar.core.Frame;
 import com.google.ar.core.Session;
 import com.google.ar.core.TrackingState;
@@ -31,8 +28,6 @@ import java.io.BufferedWriter;
 import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
-import java.util.Comparator;
-import java.util.EnumSet;
 import java.util.Locale;
 
 public final class VioActivity extends Activity {
@@ -169,22 +164,7 @@ public final class VioActivity extends Activity {
     };
 
     private void configureSession() {
-        CameraConfigFilter filter = new CameraConfigFilter(session)
-                .setFacingDirection(CameraConfig.FacingDirection.BACK);
-        if (lite.isChecked()) {
-            filter.setTargetFps(EnumSet.of(CameraConfig.TargetFps.TARGET_FPS_30));
-            filter.setDepthSensorUsage(EnumSet.of(CameraConfig.DepthSensorUsage.DO_NOT_USE));
-            session.getSupportedCameraConfigs(filter).stream()
-                    .min(Comparator.comparingLong(c -> (long)c.getTextureSize().getWidth() * c.getTextureSize().getHeight()))
-                    .ifPresent(session::setCameraConfig);
-        }
-        Config config = new Config(session);
-        config.setPlaneFindingMode(Config.PlaneFindingMode.DISABLED);
-        config.setLightEstimationMode(Config.LightEstimationMode.DISABLED);
-        config.setDepthMode(Config.DepthMode.DISABLED);
-        config.setInstantPlacementMode(Config.InstantPlacementMode.DISABLED);
-        config.setUpdateMode(Config.UpdateMode.BLOCKING);
-        session.configure(config);
+        ArCoreTracking.configure(session, lite.isChecked());
     }
 
     private void restartCamera() {
@@ -243,11 +223,7 @@ public final class VioActivity extends Activity {
         Telemetry.Metrics metrics;
         synchronized (lock) {
             if (camera.getTrackingState() == TrackingState.TRACKING) {
-                var physical = camera.getPose();
-                float[] forward = physical.getZAxis();
-                double yaw = Math.hypot(forward[0], forward[2]) >= .45
-                        ? Math.toDegrees(Math.atan2(-forward[0], forward[2])) : Double.NaN;
-                pose = new Odometry.Pose(ns, physical.tx(), physical.ty(), physical.tz(), yaw);
+                pose = ArCoreTracking.pose(camera, ns);
                 sample = estimate.update(pose);
             } else {
                 sample = estimate.unavailable(ns, camera.getTrackingFailureReason().name());
