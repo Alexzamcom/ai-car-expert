@@ -1,6 +1,7 @@
 apply plugin: 'com.android.application'
 
 android {
+    sourceSets.main.java.srcDir "../../vio-shared/src/main/java"
     namespace "com.aicarexpert.app"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
@@ -36,6 +37,7 @@ repositories {
 }
 
 dependencies {
+    implementation "com.google.ar:core:1.48.0"
     implementation "com.google.android.gms:play-services-location:21.3.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"

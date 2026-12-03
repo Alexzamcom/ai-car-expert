@@ -81,6 +81,32 @@ try {
   }
   assert.equal(restored.region?.id, 'upgrade');
   assert.deepEqual(restored.bytes, [1, 3, 9]);
+  if (process.env.CHECK_VIO === '1') {
+    assert.equal(await page.evaluate(() => window.Capacitor.isPluginAvailable('VisualOdometry')), true);
+    assert.doesNotMatch(adb('shell', 'dumpsys', 'media.camera'), /Camera ID:.*Client: com\.aicarexpert\.app/);
+    await page.waitForFunction(() => new Promise((resolve) => {
+      const request = indexedDB.open('ace-vio', 1);
+      request.onupgradeneeded = () => request.transaction.abort();
+      request.onerror = () => resolve(false);
+      request.onsuccess = () => {
+        request.result.close();
+        resolve(true);
+      };
+    }));
+    const scenario = await page.evaluate(async () => {
+      const db = await new Promise((resolve, reject) => {
+        const request = indexedDB.open('ace-vio', 1);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const stores = [...db.objectStoreNames];
+      db.close();
+      return { stores, enabled: JSON.parse(localStorage.getItem('ace:vio-settings-v1') ?? '{}').enabled ?? false };
+    });
+    assert.deepEqual(scenario.stores, ['profiles', 'samples', 'trips']);
+    assert.equal(scenario.enabled, false, 'VIO must require opt-in');
+    console.log('VIO bridge and local storage initialized with camera capture disabled by default.');
+  }
   console.log('Baseline → update, same test signer: adb install -r preserved offline store, places and preferences.');
 } finally {
   await device.close();

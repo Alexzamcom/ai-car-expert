@@ -208,6 +208,7 @@ public class TripSensors extends Plugin implements SensorEventListener, Location
     @PluginMethod
     public void exportTrip(PluginCall call) {
         String data = call.getString("data");
+        String title = call.getString("title", "Экспорт поездки");
         if (data == null) {
             call.reject("Нет записи для экспорта");
             return;
@@ -221,7 +222,7 @@ public class TripSensors extends Plugin implements SensorEventListener, Location
             Intent send = new Intent(Intent.ACTION_SEND).setType("application/json")
                 .putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             getActivity().runOnUiThread(() -> {
-                getActivity().startActivity(Intent.createChooser(send, "Экспорт поездки"));
+                getActivity().startActivity(Intent.createChooser(send, title));
                 call.resolve();
             });
         } catch (Exception e) {
