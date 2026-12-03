@@ -12,6 +12,7 @@ import android.os.BatteryManager;
 import android.os.Handler;
 import android.os.PowerManager;
 import android.os.SystemClock;
+import android.util.Log;
 import com.getcapacitor.JSObject;
 import com.google.ar.core.Session;
 import com.google.ar.core.TrackingState;
@@ -67,9 +68,9 @@ final class VioCapture {
                 GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR);
                 GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE);
                 GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE);
-                session.setCameraTextureName(textures[0]);
                 session.resume();
                 resumed = true;
+                session.setCameraTextureName(textures[0]);
                 lastFrameWall = fpsStart = SystemClock.elapsedRealtime();
                 handler.post(this::update);
             } catch (Exception e) {
@@ -192,6 +193,8 @@ final class VioCapture {
                         session.close();
                     }
                 }
+            } catch (RuntimeException e) {
+                Log.w("VisualOdometry", "Could not release ARCore session cleanly", e);
             } finally {
                 if (display != EGL14.EGL_NO_DISPLAY) {
                     EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT);

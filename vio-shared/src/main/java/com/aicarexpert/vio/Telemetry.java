@@ -13,8 +13,8 @@ final class Telemetry {
     record Metrics(double fps, double cpu, double pssMiB, int thermal, Double batteryC) {}
     private final Context context;
     private final PowerManager power;
-    private long previousWall = SystemClock.elapsedRealtime();
-    private long previousCpu = Process.getElapsedCpuTime();
+    private long previousWall;
+    private long previousCpu;
     private Metrics current = new Metrics(0, 0, 0, 0, null);
 
     Telemetry(Context context) {
@@ -24,14 +24,15 @@ final class Telemetry {
 
     Metrics read(double fps) {
         long wall = SystemClock.elapsedRealtime();
-        if (wall - previousWall >= 2_000) {
+        if (previousWall == 0 || wall - previousWall >= 2_000) {
             long cpu = Process.getElapsedCpuTime();
             Debug.MemoryInfo memory = new Debug.MemoryInfo();
             Debug.getMemoryInfo(memory);
             Intent battery = context.registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             int deciC = battery == null ? Integer.MIN_VALUE :
                     battery.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
-            current = new Metrics(fps, 100.0 * (cpu - previousCpu) / (wall - previousWall),
+            double cpuPct = previousWall == 0 ? 0 : 100.0 * (cpu - previousCpu) / (wall - previousWall);
+            current = new Metrics(fps, cpuPct,
                     memory.getTotalPss() / 1024.0, power.getCurrentThermalStatus(), deciC == Integer.MIN_VALUE ? null : deciC / 10.0);
             previousCpu = cpu;
             previousWall = wall;
