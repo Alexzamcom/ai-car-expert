@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { setTimeout as sleep } from 'node:timers/promises';
 import { _android as android } from 'playwright';
 
 const [baseline, update] = process.argv.slice(2);
@@ -76,6 +77,18 @@ try {
     db.close();
     return items;
   });
+  // WebView commits localStorage asynchronously. Confirm the fixture reached
+  // the on-disk store before force-stopping the app for the package update.
+  const hasFixtureOnDisk = () => spawnSync('adb', ['shell',
+    `run-as ${app} sh -c 'find app_webview -path "*Local Storage/leveldb/*" -type f -exec grep -a -l -F upgrade-home {} +'`,
+  ], { encoding: 'utf8', timeout: 5000 }).stdout?.includes('leveldb/');
+  const deadline = Date.now() + 30_000;
+  let flushed = hasFixtureOnDisk();
+  while (!flushed && Date.now() < deadline) {
+    await sleep(500);
+    flushed = hasFixtureOnDisk();
+  }
+  assert(flushed, 'The WebView did not flush the saved-place fixture before the upgrade');
   await device.close();
   adb('shell', 'am', 'force-stop', app);
   assert.match(adb('install', '--no-streaming', '-r', update), /^Success\s*$/m);
