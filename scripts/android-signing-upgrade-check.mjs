@@ -8,6 +8,31 @@ const adb = (...args) => execFileSync('adb', args, { encoding: 'utf8', timeout: 
 assert.match(adb('get-serialno'), /^emulator-\d+$/, 'This test clears the app on a disposable emulator only');
 const app = 'com.aicarexpert.app';
 const activity = app + '/.MainActivity';
+const sdk = Number(adb('shell', 'getprop', 'ro.build.version.sdk'));
+const provider = adb('shell', 'dumpsys', 'webviewupdate').split('\n').find((line) => line.includes('Current WebView package'));
+const webViewVersion = Number(provider?.match(/, (\d+)\./)?.[1]);
+if (sdk === 29 && webViewVersion > 0 && webViewVersion < 80) {
+  // The stock Android 10 emulator can ship WebView 74, which predates the
+  // JavaScript capabilities already required by the offline map application.
+  try {
+    assert.match(adb('install', '--no-streaming', '-g', baseline), /^Success\s*$/m);
+    adb('shell', 'am', 'start', '-W', '-n', activity);
+    assert(adb('shell', 'pidof', app), 'Baseline activity did not stay running');
+    const marker = 'files/vio-upgrade-marker';
+    adb('shell', 'run-as', app, 'mkdir', '-p', 'files');
+    adb('shell', 'run-as', app, 'touch', marker);
+    adb('shell', 'am', 'force-stop', app);
+    assert.match(adb('install', '--no-streaming', '-r', update), /^Success\s*$/m);
+    adb('shell', 'am', 'start', '-W', '-n', activity);
+    assert(adb('shell', 'pidof', app), 'Updated activity did not stay running');
+    assert.equal(adb('shell', 'run-as', app, 'ls', marker), marker);
+    console.log(`Android 10 install, activity launch and app data preservation passed. WebView ${webViewVersion} is too old for the app's WebView checks.`);
+  } finally {
+    adb('uninstall', app);
+  }
+  process.exit(0);
+}
+
 let [device] = await android.devices();
 assert(device);
 const open = async () => {
