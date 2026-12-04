@@ -1,3 +1,4 @@
+import { usesVio, vioAutonomousDriving } from '../lib/vioDiagnostics';
 import { RoutePlanner } from '../components/RoutePlanner';
 import { activePlannedTrip, plannerViewport, rememberPlannedRoute, rememberRoutingRegion, plannedRoute, positionMode, setManualPoint, type Endpoint, type PlannerLaunch } from '../lib/routePlanner';
 import { coordsPlace } from '../lib/geo/geocode';
@@ -33,6 +34,11 @@ export function AutonomousNavigation({ close, launch }: { close(): void; launch?
   const api = useRef<MapApi | null>(null);
   const ui = useRef<HTMLDivElement>(null);
   const [stage, setStage] = useState<Stage>(launch ? 'plan' : 'origin');
+  useEffect(() => {
+    if (!usesVio()) return;
+    vioAutonomousDriving.set(stage === 'driving');
+    return () => vioAutonomousDriving.set(false);
+  }, [stage]);
   const [recovering, setRecovering] = useState(() => !!launch && !!activePlannedTrip.get().position && !!plannedRoute.get().route);
   const restoringPosition = useRef(false);
   const [router, setRouter] = useState<'local' | 'online'>();

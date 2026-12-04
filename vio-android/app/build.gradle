@@ -1,0 +1,18 @@
+plugins { id 'com.android.application' version '8.7.2' }
+
+android {
+    namespace 'com.aicarexpert.vio'
+    compileSdk 35
+    defaultConfig {
+        applicationId 'com.aicarexpert.vio'
+        minSdk 29
+        targetSdk 34
+        versionCode providers.gradleProperty('aceVioVersion').getOrElse('1').toInteger()
+        versionName '0.1'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+dependencies { implementation 'com.google.ar:core:1.48.0' }

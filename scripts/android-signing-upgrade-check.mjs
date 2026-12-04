@@ -58,6 +58,7 @@ try {
   [device] = await android.devices();
   assert(device);
   page = await open();
+  if (process.env.ACE_EXPECT_VIO) await page.waitForFunction(() => window.Capacitor?.isPluginAvailable("VioDiagnostics"));
   const restored = await page.evaluate(async (keys) => {
     const data = Object.fromEntries(keys.map((key) => [key, JSON.parse(localStorage.getItem(key))]));
     const db = await new Promise((resolve, reject) => {

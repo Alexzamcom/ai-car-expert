@@ -16,6 +16,12 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    sourceSets.main.java.srcDir '../../vio-android/app/src/main/java'
+    sourceSets.main.java.exclude '**/VioActivity.java'
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
     buildTypes {
         unsignedTest {
             initWith debug
@@ -36,6 +42,7 @@ repositories {
 }
 
 dependencies {
+    implementation "com.google.ar:core:1.48.0"
     implementation "com.google.android.gms:play-services-location:21.3.0"
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"

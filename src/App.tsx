@@ -1,3 +1,4 @@
+import { VioTripRecorder } from './sections/VioDiagnostics';
 import { activePlannedTrip, plannedRoute, plannerViewport, positionMode, type PlannerLaunch } from './lib/routePlanner';
 import { watchAndroidViewport } from './lib/androidViewport';
 import { nativePosition, usesAndroidNativePosition } from './lib/geo/nativePosition';
@@ -159,6 +160,7 @@ export function App() {
       <PlaceEditor />
       <Toasts />
       <Hud autonomous={autonomous} />
+      {androidDriving && <VioTripRecorder hud={hud} />}
     </div>
   );
 }
