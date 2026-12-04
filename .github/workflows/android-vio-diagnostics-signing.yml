@@ -1,0 +1,151 @@
+name: Android VIO diagnostics APK
+on:
+  push:
+    branches: [codex/android-vio-diagnostics]
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"'
+      - run: npm ci
+      - run: npm test -- --maxWorkers=2
+      - run: bash vio-android/tests/check.sh
+      - run: npm run android:sync
+      - name: Build and inspect unsigned APK
+        shell: bash
+        working-directory: android
+        run: |
+          set -euo pipefail
+          version=$((11 + GITHUB_RUN_NUMBER))
+          ./gradlew :app:assembleUnsignedTest --no-daemon --max-workers=2 -Dorg.gradle.jvmargs=-Xmx1024m -PaceTestVersionCode="$version"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          apk=app/build/outputs/apk/unsignedTest/app-unsignedTest-unsigned.apk
+          "$tools/aapt" dump badging "$apk" > "$RUNNER_TEMP/vio-badging.txt"
+          grep -F "package: name='com.aicarexpert.app' versionCode='$version'" "$RUNNER_TEMP/vio-badging.txt"
+          grep -F "targetSdkVersion:'35'" "$RUNNER_TEMP/vio-badging.txt"
+          grep -F "'arm64-v8a'" "$RUNNER_TEMP/vio-badging.txt"
+          mkdir -p ../unsigned
+          "$tools/zipalign" -p -f 4 "$apk" ../unsigned/update.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: vio-unsigned-android
+          path: unsigned/update.apk
+          retention-days: 3
+          if-no-files-found: error
+
+  sign:
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: android-test-signing
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: vio-unsigned-android
+          path: unsigned
+      - name: Install Android signing tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"'
+      - name: Sign and verify the VIO APK
+        shell: bash
+        env:
+          ACE_SIGNING_KEYSTORE: ${{ secrets.ANDROID_TEST_KEYSTORE_BASE64 }}
+          ACE_SIGNING_STORE_PASSWORD: ${{ secrets.ANDROID_TEST_STORE_PASSWORD }}
+          ACE_SIGNING_KEY_PASSWORD: ${{ secrets.ANDROID_TEST_KEY_PASSWORD }}
+          ACE_SIGNING_ALIAS: ${{ vars.ANDROID_TEST_KEY_ALIAS }}
+          ACE_SIGNING_SHA256: ${{ vars.ANDROID_TEST_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          : "${ACE_SIGNING_KEYSTORE:?Configure the keystore in the protected environment}"
+          : "${ACE_SIGNING_STORE_PASSWORD:?Missing keystore password}"
+          : "${ACE_SIGNING_KEY_PASSWORD:?Missing key password}"
+          : "${ACE_SIGNING_ALIAS:?Missing key alias}"
+          expected="${ACE_SIGNING_SHA256,,}"
+          [[ "$expected" =~ ^[[:xdigit:]]{64}$ ]] || { echo "Set the expected certificate SHA-256"; exit 1; }
+          umask 077
+          signing_dir="$(mktemp -d "$RUNNER_TEMP/android-signing.XXXXXX")"
+          trap 'rm -rf "$signing_dir"' EXIT
+          printf '%s' "$ACE_SIGNING_KEYSTORE" | base64 --decode > "$signing_dir/test.keystore"
+          unset ACE_SIGNING_KEYSTORE
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir signed
+          for name in update; do
+            "$tools/apksigner" sign --ks "$signing_dir/test.keystore" --ks-key-alias "$ACE_SIGNING_ALIAS" \
+              --ks-pass env:ACE_SIGNING_STORE_PASSWORD --key-pass env:ACE_SIGNING_KEY_PASSWORD \
+              --v4-signing-enabled false --out "signed/$name.apk" "unsigned/$name.apk"
+            report="$("$tools/apksigner" verify --min-sdk-version 29 --print-certs "signed/$name.apk")"
+            actual="$(awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ { print $NF }' <<< "$report")"
+            [[ "$actual" == "$expected" ]] || { echo "Unexpected APK signing certificate"; exit 1; }
+          done
+          echo "APK signing certificate SHA-256 $actual" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        id: signed
+        with:
+          name: ai-car-expert-vio-signed-apk
+          path: signed/update.apk
+          if-no-files-found: error
+          retention-days: 30
+      - name: Download link
+        run: echo '[Download the permanently signed VIO APK](${{ steps.signed.outputs.artifact-url }})' >> "$GITHUB_STEP_SUMMARY"
+
+  upgrade:
+    needs: sign
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        api: [29, 35]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-car-expert-vio-signed-apk
+          path: signed
+      - uses: actions/download-artifact@v4
+        with:
+          name: ai-car-expert-android-stable-test-apks
+          github-token: ${{ github.token }}
+          run-id: 45855550713
+          path: previous
+      - name: Compare both APKs
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;35.0.0"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          for apk in previous/update.apk signed/update.apk; do
+            "$tools/aapt" dump badging "$apk" | sed -n '1p'
+            "$tools/apksigner" verify --min-sdk-version ${{ matrix.api }} --print-certs "$apk" |
+              awk '/^Signer #[0-9]+ certificate SHA-256 digest:/ {print $NF}' > "$apk.cert"
+            test -s "$apk.cert"
+          done
+          cmp previous/update.apk.cert signed/update.apk.cert
+          echo "Matched previous APK certificate SHA-256 $(cat signed/update.apk.cert)"
+      - run: npm install --no-save --package-lock=false playwright@1.49.1
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: ${{ matrix.api }}
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-linux-hw-accel: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          emulator-boot-timeout: 1000
+          script: ACE_EXPECT_VIO=1 node scripts/android-signing-upgrade-check.mjs previous/update.apk signed/update.apk
