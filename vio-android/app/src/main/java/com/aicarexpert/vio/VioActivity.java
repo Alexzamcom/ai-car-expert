@@ -35,7 +35,7 @@ import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.Locale;
 
-public final class VioActivity extends Activity {
+public final class VioActivity extends Activity implements CameraView.Host {
     private static final int CAMERA_REQUEST = 1, EXPORT_REQUEST = 2;
     private final Handler main = new Handler(Looper.getMainLooper());
     private GLSurfaceView preview;
@@ -227,14 +227,18 @@ public final class VioActivity extends Activity {
         }
     }
 
-    void failure(String message) {
+    @Override public void failure(String message) {
+        runningSession = null;
         runOnUiThread(() -> {
             status.setText(message);
             record.setEnabled(false);
         });
     }
 
-    void frame(Frame frame, double fps) {
+    @Override public Session session() { return runningSession; }
+    @Override public int rotation() { return getWindowManager().getDefaultDisplay().getRotation(); }
+
+    @Override public void frame(Frame frame, double fps) {
         latestFrameWall = SystemClock.elapsedRealtime();
         Camera camera = frame.getCamera();
         long ns = frame.getTimestamp();

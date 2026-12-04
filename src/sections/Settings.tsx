@@ -1,3 +1,4 @@
+import { VioDiagnosticsSettings } from './VioDiagnostics';
 import { mapCameraStore } from '../lib/diag';
 import { androidLocationDiagnostics, locationDiagnosticsJson, recordLocationStatus } from '../lib/geo/locationDiagnostics';
 import { locateOnAndroid } from '../lib/nav';
@@ -53,6 +54,7 @@ export function Settings() {
 
   return (
     <div className="section settings">
+      <VioDiagnosticsSettings />
       <form
         className="card"
         onSubmit={(e) => {

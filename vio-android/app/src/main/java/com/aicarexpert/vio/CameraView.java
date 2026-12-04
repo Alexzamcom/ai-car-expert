@@ -14,7 +14,13 @@ import javax.microedition.khronos.egl.EGLConfig;
 import javax.microedition.khronos.opengles.GL10;
 
 final class CameraView implements GLSurfaceView.Renderer {
-    private final VioActivity host;
+    interface Host {
+        Session session();
+        int rotation();
+        void frame(Frame frame, double fps);
+        void failure(String message);
+    }
+    private final Host host;
     private final FloatBuffer vertices = buffer(-1, -1, 1, -1, -1, 1, 1, 1);
     private final FloatBuffer uv = buffer(0, 0, 0, 0, 0, 0, 0, 0);
     private int texture, program, width, height, rotation = -1;
@@ -24,7 +30,7 @@ final class CameraView implements GLSurfaceView.Renderer {
     private double fps;
     private Session previousSession;
 
-    CameraView(VioActivity host) { this.host = host; }
+    CameraView(Host host) { this.host = host; }
 
     @Override public void onSurfaceCreated(GL10 ignored, EGLConfig config) {
         int[] textures = new int[1];
@@ -60,10 +66,10 @@ final class CameraView implements GLSurfaceView.Renderer {
 
     @Override public void onDrawFrame(GL10 ignored) {
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT);
-        Session session = host.runningSession;
+        Session session = host.session();
         if (session == null || program == 0 || width == 0 || height == 0) return;
         try {
-            int currentRotation = host.getWindowManager().getDefaultDisplay().getRotation();
+            int currentRotation = host.rotation();
             if (previousSession != session) {
                 session.setCameraTextureName(texture);
                 previousSession = session;
@@ -110,7 +116,6 @@ final class CameraView implements GLSurfaceView.Renderer {
                 host.frame(frame, fps);
             }
         } catch (Exception error) {
-            host.runningSession = null;
             host.failure("ARCore: " + error.getClass().getSimpleName());
         }
     }
